@@ -40,7 +40,7 @@ use franzoxide_config::ConfigMap;
 use sqlx::AnyPool;
 use sqlx::any::AnyPoolOptions;
 
-pub use group::SqlGroupClient;
+pub use group::{SqlGroupClient, SqlGroupStorage};
 pub use log::SqlLog;
 
 const NAME: &str = "sql";
@@ -314,7 +314,7 @@ impl StateStore for SqlStateStore {
     }
 
     fn group_member(&self, spec: &GroupSpec) -> BackboneResult<Box<dyn GroupClient>> {
-        Ok(Box::new(SqlGroupClient::new(self.shared.clone(), spec)))
+        Ok(Box::new(group::client(self.shared.clone(), spec)))
     }
 }
 

@@ -18,13 +18,15 @@
 //! Keys, timestamps, tombstones and binary headers go in `Franzoxide-*`
 //! headers (see [`codec`]).
 //!
-//! NATS keeps no worker state here: the internal logs and the group of
-//! workers go to a state store (`franzoxide.state`, e.g. PostgreSQL), and
-//! there are no transactions, so sources run at least once.
+//! NATS can also keep the state of the workers ([`StateStore`], see
+//! [`state`](crate::state)): internal logs and the group of workers in
+//! key-value buckets, so that a worker runs on NATS alone. There are no
+//! transactions: sources run at least once.
 
 pub mod codec;
 mod consumer;
 mod producer;
+mod state;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -33,13 +35,14 @@ use std::time::Duration;
 use async_nats::jetstream::{self, kv, stream};
 use async_trait::async_trait;
 use franzoxide_backbone::{
-    Backbone, BackboneError, BackboneResult, ConsumerSpec, ProducerSpec, StreamConsumer,
-    StreamProducer,
+    Backbone, BackboneError, BackboneResult, ConsumerSpec, CoordinatedGroupClient, GroupClient,
+    GroupSpec, LogSpec, ProducerSpec, StateStore, StreamConsumer, StreamProducer, TopicLog,
 };
 use franzoxide_config::ConfigMap;
 
 pub use consumer::NatsConsumer;
 pub use producer::NatsProducer;
+pub use state::{NatsGroupStorage, NatsLog};
 
 pub(crate) const NAME: &str = "nats";
 
@@ -83,6 +86,12 @@ pub struct NatsSettings {
     /// `group.heartbeat.interval.ms`: how often a consumer announces itself
     /// and looks at the members and partitions of its group.
     pub heartbeat_interval: Duration,
+    /// `workers.initial.rebalance.delay.ms`: lets workers starting together
+    /// land in the first generation of their group.
+    pub initial_rebalance_delay: Duration,
+    /// `workers.poll.interval.ms`: how often a worker waiting for a
+    /// rebalance of its group looks at it.
+    pub workers_poll_interval: Duration,
 }
 
 fn err(e: impl std::fmt::Display) -> BackboneError {
@@ -129,6 +138,9 @@ impl NatsSettings {
             session_timeout: ms("group.session.timeout.ms", 10_000)?,
             heartbeat_interval: ms("group.heartbeat.interval.ms", 1_000)?
                 .max(Duration::from_millis(10)),
+            initial_rebalance_delay: ms("workers.initial.rebalance.delay.ms", 1_000)?,
+            workers_poll_interval: ms("workers.poll.interval.ms", 100)?
+                .max(Duration::from_millis(1)),
         })
     }
 
@@ -179,6 +191,7 @@ pub(crate) struct Shared {
     pub js: jetstream::Context,
     pub members: kv::Store,
     pub offsets: kv::Store,
+    pub groups: kv::Store,
     topics: Mutex<HashMap<String, TopicInfo>>,
 }
 
@@ -312,6 +325,10 @@ impl NatsBackbone {
             .create_or_update_key_value(bucket("offsets"))
             .await
             .map_err(err)?;
+        let groups = js
+            .create_or_update_key_value(bucket("groups"))
+            .await
+            .map_err(err)?;
         Ok(NatsBackbone {
             shared: Arc::new(Shared {
                 settings,
@@ -319,6 +336,7 @@ impl NatsBackbone {
                 js,
                 members,
                 offsets,
+                groups,
                 topics: Mutex::new(HashMap::new()),
             }),
         })
@@ -352,12 +370,47 @@ impl Backbone for NatsBackbone {
             .unwrap_or(info.server_name))
     }
 
+    fn supports_transactions(&self) -> bool {
+        false
+    }
+
     async fn consumer(&self, spec: &ConsumerSpec) -> BackboneResult<Box<dyn StreamConsumer>> {
         Ok(Box::new(NatsConsumer::new(self.shared.clone(), spec)?))
     }
 
     async fn producer(&self, spec: &ProducerSpec) -> BackboneResult<Arc<dyn StreamProducer>> {
         Ok(Arc::new(NatsProducer::new(self.shared.clone(), spec)))
+    }
+}
+
+#[async_trait]
+impl StateStore for NatsBackbone {
+    fn name(&self) -> &'static str {
+        NAME
+    }
+
+    async fn create_log(&self, spec: &LogSpec) -> BackboneResult<()> {
+        state::create_log(&self.shared, &spec.topic)
+            .await
+            .map(|_| ())
+    }
+
+    async fn open_log(&self, spec: &LogSpec) -> BackboneResult<Arc<dyn TopicLog>> {
+        Ok(Arc::new(
+            NatsLog::open(self.shared.clone(), &spec.topic).await?,
+        ))
+    }
+
+    fn group_member(&self, spec: &GroupSpec) -> BackboneResult<Box<dyn GroupClient>> {
+        let s = &self.shared.settings;
+        Ok(Box::new(CoordinatedGroupClient::new(
+            NatsGroupStorage::new(&self.shared, &spec.group_id),
+            &spec.group_id,
+            spec.session_timeout,
+            spec.rebalance_timeout,
+            s.initial_rebalance_delay,
+            s.workers_poll_interval,
+        )))
     }
 }
 

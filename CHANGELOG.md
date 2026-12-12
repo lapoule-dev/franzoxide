@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.0
+
+### State stores
+- NATS is a state store (`franzoxide.state=nats`, and by default on the NATS backbone): internal logs are key-value buckets with history 1 (`<kv.prefix>log-<name>`, compacted by key, offsets from the bucket stream), the group of workers a JSON entry of `<kv.prefix>groups` updated by compare-and-set. A worker runs on NATS alone.
+- `franzoxide_backbone::coordination`: the group state machine (generations, leader, rebalances, session timeout) behind a `GroupStorage` trait, shared by the SQL and NATS state stores. Conflicting writes retry with a random backoff.
+- `Backbone::supports_transactions`: `exactly.once.source.support=enabled` is refused on a backbone without transactions (NATS), wherever the state lives.
+
+### Docker
+- `docker-compose.nats-backbone.yml` no longer needs `docker-compose.state.yml`.
+
 ## 0.10.0
 
 ### Backbones

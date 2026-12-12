@@ -201,22 +201,30 @@ async fn systems(worker: &WorkerConfig) -> Result<(Arc<dyn Backbone>, Arc<dyn St
             let m = Arc::new(MemoryBackbone::new());
             (m.clone(), Some(m))
         }
-        "nats" => (
-            Arc::new(
+        "nats" => {
+            let n = Arc::new(
                 NatsBackbone::from_config(&worker.backbone.common)
                     .await
                     .context("cannot connect the NATS backbone")?,
-            ),
-            None,
-        ),
+            );
+            (n.clone(), Some(n))
+        }
         other => anyhow::bail!(
             "unknown franzoxide.backbone {other}: kafka, nats or memory (redis, pulsar and rabbitmq are planned)"
         ),
     };
+    if worker.exactly_once_source == ExactlyOnceSourceSupport::Enabled
+        && !backbone.supports_transactions()
+    {
+        anyhow::bail!(
+            "exactly.once.source.support=enabled needs transactions, which the {} backbone does not have",
+            backbone.name()
+        );
+    }
     if worker.state_on_backbone() {
         let state = own_state.with_context(|| {
             format!(
-                "the {} backbone keeps no worker state: set franzoxide.state (postgres, mysql or sqlite)",
+                "the {} backbone keeps no worker state: set franzoxide.state (postgres, mysql, sqlite or nats)",
                 backbone.name()
             )
         })?;
@@ -233,10 +241,15 @@ async fn systems(worker: &WorkerConfig) -> Result<(Arc<dyn Backbone>, Arc<dyn St
                 .await
                 .context("cannot open the SQL state store")?,
         ),
+        "nats" => Arc::new(
+            NatsBackbone::from_config(&worker.state.settings)
+                .await
+                .context("cannot open the NATS state store")?,
+        ),
         "kafka" => kafka(worker),
         "memory" => Arc::new(MemoryBackbone::new()),
         other => anyhow::bail!(
-            "unknown franzoxide.state {other}: postgres, mysql, sqlite, kafka or memory"
+            "unknown franzoxide.state {other}: postgres, mysql, sqlite, nats, kafka or memory"
         ),
     };
     Ok((backbone, state))

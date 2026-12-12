@@ -1,14 +1,16 @@
 # The workers on the NATS backbone: records travel through NATS JetStream
-# instead of Kafka. NATS keeps no worker state, so this overlay goes with
-# docker-compose.nats.yml (the NATS server) and docker-compose.state.yml
-# (the state in PostgreSQL):
+# instead of Kafka, and the state of the workers stays in NATS key-value
+# buckets. This overlay goes with docker-compose.nats.yml (the NATS server):
 #
-#   export COMPOSE_FILE=docker-compose.yml:docker-compose.nats.yml:docker-compose.state.yml:docker-compose.nats-backbone.yml
+#   export COMPOSE_FILE=docker-compose.yml:docker-compose.nats.yml:docker-compose.nats-backbone.yml
 #   docker compose up -d --build --wait
+#
+# Add docker-compose.state.yml before it to keep the state in PostgreSQL.
 #
 # A topic is a stream (dots replaced by _), a partition the subject
 # <topic>.<n>; consumer groups and their offsets live in the
-# franzoxide-members and franzoxide-offsets key-value buckets.
+# franzoxide-members and franzoxide-offsets key-value buckets, the worker
+# state in franzoxide-groups and franzoxide-log-*.
 
 services:
   franzoxide-1:

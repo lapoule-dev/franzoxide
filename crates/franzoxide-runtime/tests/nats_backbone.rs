@@ -1,5 +1,6 @@
 //! The task runners on the NATS backbone (`NATS_URL`, skipped when unset),
-//! the state of the worker in SQLite: a file to a topic and back to a file.
+//! the state of the worker in SQLite or in NATS itself: a file to a topic and
+//! back to a file.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -41,12 +42,30 @@ async fn eventually(what: &str, mut check: impl FnMut() -> bool) {
 
 #[tokio::test]
 async fn file_to_nats_to_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = format!(
+        r#"
+        [state]
+        kind = "sqlite"
+        settings = {{ url = "sqlite://{db}?mode=rwc", "initial.rebalance.delay.ms" = 10, "poll.interval.ms" = 10 }}
+        "#,
+        db = dir.path().join("state.db").display()
+    );
+    scenario(&state).await;
+}
+
+/// A worker on NATS alone: the state in key-value buckets.
+#[tokio::test]
+async fn file_to_nats_to_file_state_on_nats() {
+    scenario("").await;
+}
+
+async fn scenario(state_settings: &str) {
     let Ok(url) = std::env::var("NATS_URL") else {
         eprintln!("NATS_URL not set, skipping");
         return;
     };
     let run = uuid::Uuid::new_v4().simple().to_string();
-    let dir = tempfile::tempdir().unwrap();
     let (worker, _) = franzoxide_config::native::from_str(
         &format!(
             r#"
@@ -54,32 +73,33 @@ async fn file_to_nats_to_file() {
 
             [backbone]
             kind = "nats"
-            settings = {{ url = "{url}", "subject.prefix" = "r{run}.", "stream.prefix" = "R{run}_", "kv.prefix" = "r{run}-", "stream.storage" = "memory", "group.heartbeat.interval.ms" = 100 }}
+            settings = {{ url = "{url}", "subject.prefix" = "r{run}.", "stream.prefix" = "R{run}_", "kv.prefix" = "r{run}-", "stream.storage" = "memory", "group.heartbeat.interval.ms" = 100, "workers.initial.rebalance.delay.ms" = 10, "workers.poll.interval.ms" = 10 }}
 
-            [state]
-            kind = "sqlite"
-            settings = {{ url = "sqlite://{db}?mode=rwc", "initial.rebalance.delay.ms" = 10, "poll.interval.ms" = 10 }}
+            {state_settings}
 
             [converters]
             key = {{ class = "org.apache.kafka.connect.storage.StringConverter" }}
             value = {{ class = "org.apache.kafka.connect.storage.StringConverter" }}
-            "#,
-            db = dir.path().join("state.db").display()
+            "#
         ),
         WorkerMode::Distributed,
     )
     .unwrap();
-    assert!(!worker.state_on_backbone());
+    assert_eq!(worker.state_on_backbone(), state_settings.is_empty());
     let worker = Arc::new(worker);
     let backbone = NatsBackbone::from_config(&worker.backbone.common)
         .await
         .unwrap();
-    assert_eq!(backbone.name(), "nats");
-    let state: Arc<dyn StateStore> = Arc::new(
-        SqlStateStore::from_config(&worker.state.settings)
-            .await
-            .unwrap(),
-    );
+    assert_eq!(Backbone::name(&backbone), "nats");
+    let state: Arc<dyn StateStore> = if worker.state_on_backbone() {
+        Arc::new(backbone.clone())
+    } else {
+        Arc::new(
+            SqlStateStore::from_config(&worker.state.settings)
+                .await
+                .unwrap(),
+        )
+    };
     let configs = worker.storage.configs.name.clone();
     let offsets = worker.storage.offsets.name.clone();
     let status = worker.storage.status.name.clone();

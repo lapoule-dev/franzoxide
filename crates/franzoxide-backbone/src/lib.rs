@@ -32,6 +32,7 @@
 //! single-process setups; `franzoxide-kafka` implements both roles over
 //! Kafka.
 
+pub mod coordination;
 pub mod group;
 pub mod log;
 pub mod memory;
@@ -43,6 +44,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use franzoxide_config::ConfigMap;
 
+pub use coordination::{CoordinatedGroupClient, GroupState, GroupStorage};
 pub use group::{GroupClient, GroupError, GroupResult, JoinOutcome};
 pub use log::{LogPosition, LogRecord, TopicLog, murmur2};
 pub use memory::{MemoryBackbone, MemoryCoordinator, MemoryLog};
@@ -148,6 +150,11 @@ pub trait Backbone: Send + Sync {
 
     /// Identifies the cluster, as `GET /` reports it (`kafka_cluster_id`).
     async fn cluster_id(&self) -> BackboneResult<String>;
+
+    /// Whether producers have transactions (exactly-once sources).
+    fn supports_transactions(&self) -> bool {
+        true
+    }
 
     /// A consumer for a sink task, subscribed as asked.
     async fn consumer(&self, spec: &ConsumerSpec) -> BackboneResult<Box<dyn StreamConsumer>>;

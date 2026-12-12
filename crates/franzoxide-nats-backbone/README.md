@@ -8,16 +8,15 @@ connectors, converters, transforms and REST API as on Kafka.
 [backbone]
 kind = "nats"
 settings = { url = "nats://nats:4222", "topic.partitions" = 3 }
-
-# NATS keeps no worker state: configs, source offsets, statuses and the
-# group of workers go to a state store.
-[state]
-kind = "postgres"
-settings = { url = "postgres://franzoxide:secret@db/franzoxide" }
 ```
 
 or, in Kafka Connect properties: `franzoxide.backbone=nats`,
-`franzoxide.backbone.url=nats://nats:4222`, `franzoxide.state=postgres`...
+`franzoxide.backbone.url=nats://nats:4222`. The state of the workers
+(configs, source offsets, statuses, the group of workers) stays in NATS
+key-value buckets, so a worker needs nothing but NATS; another state store
+can take it (`[state] kind = "postgres"`, `franzoxide.state=postgres`).
+NATS can also be the state store of another backbone (`[state] kind =
+"nats"`, settings as below).
 
 ## Layout
 
@@ -46,6 +45,19 @@ starting after the committed offsets. A member silent for
 the membership, for about a heartbeat, a partition may be read twice:
 delivery is at least once.
 
+## Worker state
+
+| Worker state | NATS |
+|---|---|
+| internal log `connect-configs` | key-value bucket `<kv.prefix>log-connect-configs` (history 1: compacted by key); offset = sequence of the bucket stream |
+| key of a log record | bucket key, bytes outside `[A-Za-z0-9_-]` written `=XX` (`=` alone for the empty key) |
+| null value | key deleted (delete marker, read as a tombstone) |
+| group of workers | one JSON entry per group in `<kv.prefix>groups`, updated by compare-and-set on its revision |
+
+The group follows the semantics of Kafka's group protocol (generations,
+leader, rebalances, session timeout), as the SQL state store does: both run
+the state machine of `franzoxide_backbone::coordination`.
+
 ## Settings
 
 | Setting | Default | |
@@ -60,15 +72,16 @@ delivery is at least once.
 | `stream.replicas` | `1` | replicas of the streams and buckets |
 | `stream.storage` | `file` | `file` or `memory` |
 | `stream.max.age.ms` | `0` (forever) | retention of the records |
-| `kv.prefix` | `franzoxide-` | prefix of the `members` and `offsets` buckets |
+| `kv.prefix` | `franzoxide-` | prefix of the `members`, `offsets`, `groups` and `log-*` buckets |
 | `group.heartbeat.interval.ms` | `1000` | |
 | `group.session.timeout.ms` | `10000` | |
+| `workers.initial.rebalance.delay.ms` | `1000` | lets workers starting together land in the first generation |
+| `workers.poll.interval.ms` | `100` | how often a worker waiting for a rebalance looks at its group |
 
 ## Limits
 
 - No transactions: source tasks run at least once
   (`exactly.once.source.support=enabled` is refused).
-- No worker state: `franzoxide.state` is required.
 
 ## Tests
 

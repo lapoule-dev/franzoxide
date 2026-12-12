@@ -19,3 +19,4 @@ tracing.workspace = true
 regex.workspace = true
 murmur2 = "0.1"
 uuid.workspace = true
+serde.workspace = true

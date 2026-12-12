@@ -15,7 +15,7 @@ connectors, converters, transforms and REST API.
 |---|---|---|
 | Kafka | `kafka` (default) | available, wire-compatible with Kafka Connect |
 | In memory | `memory` | available: one process, nothing kept (tests, development) |
-| NATS JetStream | `nats` | available: topics as streams, partitions as subjects; state in a state store, sources at least once |
+| NATS JetStream | `nats` | available: topics as streams, partitions as subjects; worker state in key-value buckets, sources at least once |
 | Redis Streams | `redis` | planned |
 | Apache Pulsar | `pulsar` | planned |
 | RabbitMQ Streams | `rabbitmq` | planned |
@@ -26,7 +26,8 @@ store** of its own (`franzoxide.state`):
 
 | State store | `franzoxide.state` | Shared by the workers |
 |---|---|---|
-| The backbone | (unset) | yes (Kafka topics and group protocol) |
+| The backbone | (unset) | yes (Kafka topics and group protocol, NATS key-value buckets) |
+| NATS key-value | `nats` | yes |
 | PostgreSQL | `postgres` | yes |
 | MySQL / MariaDB | `mysql` | yes |
 | SQLite | `sqlite` | no: one host (standalone, single node) |
@@ -330,13 +331,16 @@ backbone**), or be the source and target of connectors next to Kafka.
 #### The NATS backbone
 
 With [`docker-compose.nats-backbone.yml`](docker-compose.nats-backbone.yml),
-the workers run on NATS JetStream; their state goes to PostgreSQL, since
-NATS keeps none here:
+the workers run on NATS JetStream alone, their state in NATS key-value
+buckets:
 
 ```bash
-export COMPOSE_FILE=docker-compose.yml:docker-compose.nats.yml:docker-compose.state.yml:docker-compose.nats-backbone.yml
+export COMPOSE_FILE=docker-compose.yml:docker-compose.nats.yml:docker-compose.nats-backbone.yml
 docker compose up -d --build --wait
 ```
+
+Insert `docker-compose.state.yml` before the last file to keep the state in
+PostgreSQL instead.
 
 Connectors are configured as on Kafka; a topic `orders` is the stream
 `orders`, its partitions the subjects `orders.0`, `orders.1`... See
@@ -640,7 +644,7 @@ bridge is built with Maven.
 | [`franzoxide-backbone`](crates/franzoxide-backbone) | Backbone traits (internal logs, group of workers, consumers, producers) and the in-memory backbone |
 | [`franzoxide-kafka`](crates/franzoxide-kafka) | The Kafka backbone and state store (rdkafka, Kafka group protocol) |
 | [`franzoxide-sql-state`](crates/franzoxide-sql-state) | State store in PostgreSQL, MySQL or SQLite (sqlx) |
-| [`franzoxide-nats-backbone`](crates/franzoxide-nats-backbone) | The NATS JetStream backbone (topics as streams, consumer groups in key-value buckets) |
+| [`franzoxide-nats-backbone`](crates/franzoxide-nats-backbone) | The NATS JetStream backbone and state store (topics as streams, consumer groups and worker state in key-value buckets) |
 | [`franzoxide-connect-data`](crates/franzoxide-connect-data) | Connect data model (Schema, Struct, records) |
 | [`franzoxide-config`](crates/franzoxide-config) | Properties, worker and connector configurations, config providers |
 | [`franzoxide-converters`](crates/franzoxide-converters) | Converters and Schema Registry client |
