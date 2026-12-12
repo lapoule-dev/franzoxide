@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.0
+
+### Backbones
+- `franzoxide-nats-backbone`: NATS JetStream as a backbone (`franzoxide.backbone=nats`, settings in `[backbone.settings]` or `franzoxide.backbone.*`). A topic is a stream created on first write (`topic.partitions`), a partition the subject `<topic>.<n>`, an offset the stream sequence; keys go to the partition of their murmur2 hash.
+- Consumer groups on NATS: members announce themselves in the `franzoxide-members` bucket and share the partitions of their topics; committed offsets live in the `franzoxide-offsets` bucket; each partition is read through an ordered consumer. Delivery is at least once.
+- Keys, timestamps, tombstones and binary or null headers travel in `Franzoxide-*` headers; messages of other publishers read as values without key.
+- NATS keeps no worker state: the NATS backbone needs `franzoxide.state` (PostgreSQL, MySQL, SQLite), and has no transactions (no exactly-once sources).
+- Kafka Connect files take the settings of other backbones as `franzoxide.backbone.*`.
+
+### Docker
+- `docker-compose.nats-backbone.yml` runs the workers on NATS, with `docker-compose.nats.yml` and `docker-compose.state.yml`.
+
 ## 0.9.0
 
 ### State stores

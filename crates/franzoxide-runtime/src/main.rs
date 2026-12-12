@@ -10,6 +10,7 @@ use clap::{Parser, Subcommand};
 use franzoxide_backbone::{Backbone, GroupSpec, LogSpec, MemoryBackbone, StateStore};
 use franzoxide_config::{ConnectorDefinition, ExactlyOnceSourceSupport, WorkerConfig, WorkerMode};
 use franzoxide_kafka::KafkaBackbone;
+use franzoxide_nats_backbone::NatsBackbone;
 use franzoxide_plugin_sdk::host::{GrpcPlugin, Plugin, PluginAddress};
 use franzoxide_runtime::admin::AdminService;
 use franzoxide_runtime::group::protocol::{EAGER_PROTOCOL, PROTOCOL_TYPE};
@@ -186,25 +187,40 @@ fn kafka(worker: &WorkerConfig) -> Arc<KafkaBackbone> {
 /// The message system of `franzoxide.backbone`, and where the worker keeps
 /// its state: on the backbone unless `franzoxide.state` names a store.
 async fn systems(worker: &WorkerConfig) -> Result<(Arc<dyn Backbone>, Arc<dyn StateStore>)> {
-    let (backbone, own_state): (Arc<dyn Backbone>, Arc<dyn StateStore>) = match worker
+    // The backbone, and the state store it provides if any.
+    let (backbone, own_state): (Arc<dyn Backbone>, Option<Arc<dyn StateStore>>) = match worker
         .backbone
         .kind
         .as_str()
     {
         "kafka" => {
             let k = kafka(worker);
-            (k.clone(), k)
+            (k.clone(), Some(k))
         }
         "memory" => {
             let m = Arc::new(MemoryBackbone::new());
-            (m.clone(), m)
+            (m.clone(), Some(m))
         }
+        "nats" => (
+            Arc::new(
+                NatsBackbone::from_config(&worker.backbone.common)
+                    .await
+                    .context("cannot connect the NATS backbone")?,
+            ),
+            None,
+        ),
         other => anyhow::bail!(
-            "unknown franzoxide.backbone {other}: kafka or memory (nats, redis, pulsar and rabbitmq are planned)"
+            "unknown franzoxide.backbone {other}: kafka, nats or memory (redis, pulsar and rabbitmq are planned)"
         ),
     };
     if worker.state_on_backbone() {
-        return Ok((backbone, own_state));
+        let state = own_state.with_context(|| {
+            format!(
+                "the {} backbone keeps no worker state: set franzoxide.state (postgres, mysql or sqlite)",
+                backbone.name()
+            )
+        })?;
+        return Ok((backbone, state));
     }
     if worker.exactly_once_source == ExactlyOnceSourceSupport::Enabled {
         anyhow::bail!(

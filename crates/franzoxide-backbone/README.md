@@ -12,9 +12,10 @@ state, as traits:
 | `StateStore` | the state of the worker: opens `TopicLog`s, creates `GroupClient`s |
 | `Backbone` | the records of the tasks: creates `StreamConsumer`s and `StreamProducer`s |
 
-Kafka implements both roles (`franzoxide-kafka`); NATS JetStream, Redis
-Streams, Pulsar and RabbitMQ Streams are meant to implement `Backbone`, and
-`StateStore` where they keep state well. The state can also live in a SQL
+Kafka implements both roles (`franzoxide-kafka`); NATS JetStream implements
+`Backbone` (`franzoxide-nats-backbone`); Redis Streams, Pulsar and RabbitMQ
+Streams are meant to implement `Backbone`, and `StateStore` where they keep
+state well. The state can also live in a SQL
 database (`franzoxide-sql-state`).
 `MemoryBackbone` keeps everything in the process (tests,
 `franzoxide.backbone=memory`).

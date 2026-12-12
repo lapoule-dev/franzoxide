@@ -27,9 +27,10 @@
 //! A message system with durable logs and a coordinator implements both
 //! (Kafka, the in-memory backbone); the state can also live elsewhere, in a
 //! SQL database (`franzoxide-sql-state`), for backbones that carry records
-//! but keep no state well (NATS core, Redis...). [`MemoryBackbone`] keeps
-//! everything in the process, for tests and single-process setups;
-//! `franzoxide-kafka` implements both roles over Kafka.
+//! but keep none (NATS JetStream in `franzoxide-nats-backbone`, Redis...).
+//! [`MemoryBackbone`] keeps everything in the process, for tests and
+//! single-process setups; `franzoxide-kafka` implements both roles over
+//! Kafka.
 
 pub mod group;
 pub mod log;

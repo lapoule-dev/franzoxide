@@ -15,7 +15,7 @@ connectors, converters, transforms and REST API.
 |---|---|---|
 | Kafka | `kafka` (default) | available, wire-compatible with Kafka Connect |
 | In memory | `memory` | available: one process, nothing kept (tests, development) |
-| NATS JetStream | `nats` | planned |
+| NATS JetStream | `nats` | available: topics as streams, partitions as subjects; state in a state store, sources at least once |
 | Redis Streams | `redis` | planned |
 | Apache Pulsar | `pulsar` | planned |
 | RabbitMQ Streams | `rabbitmq` | planned |
@@ -64,7 +64,7 @@ Whatever the backbone:
   - **FileStream** source and sink.
 - **NATS JetStream** source and sink, shipped as the `franzoxide-nats` gRPC
   plugin: deduplicated publications, exactly once from a stream to Kafka
-  (connectors to NATS, until NATS becomes a backbone of its own).
+  (connectors between Kafka and NATS; NATS can also be the backbone itself).
 - **Kafka Connect connector JARs**: with `plugin.path` set, the worker
   starts `franzoxide-jvm`, a Rust gRPC plugin server that embeds a JVM
   through JNI and runs the connectors of the JARs, isolated in their own
@@ -99,7 +99,8 @@ flowchart LR
     state <-->|"Kafka Connect record formats"| internal
     state -.->|"franzoxide.state"| sql[("PostgreSQL, MySQL, SQLite<br/>(franzoxide-sql-state)")]
     traits <--> topics
-    traits -.->|"planned"| others["NATS JetStream, Redis Streams,<br/>Pulsar, RabbitMQ Streams"]
+    traits <-.->|"franzoxide.backbone=nats"| natsbb[("NATS JetStream<br/>(franzoxide-nats-backbone)")]
+    traits -.->|"planned"| others["Redis Streams, Pulsar,<br/>RabbitMQ Streams"]
     traits -.-> memory["in memory"]
     conv <-.-> sr["Schema Registry"]
 
@@ -322,6 +323,26 @@ set `keyfile` to a service account key (or `"keySource":
 "APPLICATION_DEFAULT"`). See the [BigQuery sink](crates/franzoxide-bigquery-sink).
 
 ### NATS JetStream
+
+NATS can carry the records of the workers instead of Kafka (the **NATS
+backbone**), or be the source and target of connectors next to Kafka.
+
+#### The NATS backbone
+
+With [`docker-compose.nats-backbone.yml`](docker-compose.nats-backbone.yml),
+the workers run on NATS JetStream; their state goes to PostgreSQL, since
+NATS keeps none here:
+
+```bash
+export COMPOSE_FILE=docker-compose.yml:docker-compose.nats.yml:docker-compose.state.yml:docker-compose.nats-backbone.yml
+docker compose up -d --build --wait
+```
+
+Connectors are configured as on Kafka; a topic `orders` is the stream
+`orders`, its partitions the subjects `orders.0`, `orders.1`... See
+[`franzoxide-nats-backbone`](crates/franzoxide-nats-backbone).
+
+#### The NATS connectors
 
 [`docker-compose.nats.yml`](docker-compose.nats.yml) adds a NATS server
 with JetStream to the stack, and makes the workers start the
@@ -619,6 +640,7 @@ bridge is built with Maven.
 | [`franzoxide-backbone`](crates/franzoxide-backbone) | Backbone traits (internal logs, group of workers, consumers, producers) and the in-memory backbone |
 | [`franzoxide-kafka`](crates/franzoxide-kafka) | The Kafka backbone and state store (rdkafka, Kafka group protocol) |
 | [`franzoxide-sql-state`](crates/franzoxide-sql-state) | State store in PostgreSQL, MySQL or SQLite (sqlx) |
+| [`franzoxide-nats-backbone`](crates/franzoxide-nats-backbone) | The NATS JetStream backbone (topics as streams, consumer groups in key-value buckets) |
 | [`franzoxide-connect-data`](crates/franzoxide-connect-data) | Connect data model (Schema, Struct, records) |
 | [`franzoxide-config`](crates/franzoxide-config) | Properties, worker and connector configurations, config providers |
 | [`franzoxide-converters`](crates/franzoxide-converters) | Converters and Schema Registry client |

@@ -204,6 +204,10 @@ fn backbone_settings(m: &ConfigMap) -> BackboneSettings {
         "bootstrap.servers",
         m.get_string_or("bootstrap.servers", "localhost:9092"),
     );
+    // Settings of other backbones (`franzoxide.backbone.url`...).
+    for (k, v) in m.with_prefix("franzoxide.backbone.").iter() {
+        common.insert(k.clone(), v.clone());
+    }
     let roles: BTreeMap<String, ConfigMap> = ["admin", "producer", "consumer"]
         .into_iter()
         .map(|r| (r.to_owned(), m.with_prefix(&format!("{r}."))))
@@ -297,6 +301,16 @@ mod tests {
             w.state.settings.get("url"),
             Some("postgres://db/franzoxide")
         );
+    }
+
+    #[test]
+    fn settings_of_other_backbones() {
+        let mut m = distributed();
+        m.insert("franzoxide.backbone", "NATS");
+        m.insert("franzoxide.backbone.url", "nats://nats:4222");
+        let w = worker_config(m, WorkerMode::Distributed).unwrap();
+        assert_eq!(w.backbone.kind, "nats");
+        assert_eq!(w.backbone.common.get("url"), Some("nats://nats:4222"));
     }
 
     #[test]

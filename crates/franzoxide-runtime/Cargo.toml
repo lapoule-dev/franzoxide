@@ -17,6 +17,7 @@ franzoxide-proto.workspace = true
 franzoxide-backbone.workspace = true
 franzoxide-kafka.workspace = true
 franzoxide-sql-state.workspace = true
+franzoxide-nats-backbone.workspace = true
 franzoxide-connect-data.workspace = true
 franzoxide-config.workspace = true
 franzoxide-converters.workspace = true
