@@ -7,9 +7,9 @@ workers. The name joins "Franz" (Kafka) and "oxide" (rust is iron oxide).
 Franzoxide looks like a Kafka Connect clone, and on Kafka it is one. The
 resemblance is incidental, though: Kafka is only the first **backbone**.
 The runtime goes through backbone traits (internal logs, group of workers,
-consumers and producers), so NATS JetStream, Redis Streams, Pulsar and
-RabbitMQ Streams can be handled exactly the same way, with the same
-connectors, converters, transforms and REST API.
+consumers and producers): NATS JetStream and Apache Pulsar already run the
+same connectors, converters, transforms and REST API, and Redis Streams and
+RabbitMQ Streams are meant to follow.
 
 | Backbone | `franzoxide.backbone` | Status |
 |---|---|---|
@@ -99,6 +99,7 @@ flowchart LR
     end
     state <-->|"Kafka Connect record formats"| internal
     state -.->|"franzoxide.state"| sql[("PostgreSQL, MySQL, SQLite<br/>(franzoxide-sql-state)")]
+    state -.->|"franzoxide.state=nats"| natskv[("NATS key-value<br/>(franzoxide-nats-backbone)")]
     traits <--> topics
     traits <-.->|"franzoxide.backbone=nats"| natsbb[("NATS JetStream<br/>(franzoxide-nats-backbone)")]
     traits <-.->|"franzoxide.backbone=pulsar"| pulsarbb[("Apache Pulsar<br/>(franzoxide-pulsar-backbone)")]
@@ -118,13 +119,18 @@ flowchart LR
 The herder and the task runners only see the traits of
 [`franzoxide-backbone`](crates/franzoxide-backbone), in two roles: a
 `StateStore` keeps the internal logs and the group of workers, a `Backbone`
-carries the records. Kafka implements both
-([`franzoxide-kafka`](crates/franzoxide-kafka)); the state can also live in
-a database ([`franzoxide-sql-state`](crates/franzoxide-sql-state)). The
-internal logs keep the Kafka Connect record formats in every store.
+carries the records. Kafka and NATS implement both
+([`franzoxide-kafka`](crates/franzoxide-kafka),
+[`franzoxide-nats-backbone`](crates/franzoxide-nats-backbone)); Pulsar only
+carries records ([`franzoxide-pulsar-backbone`](crates/franzoxide-pulsar-backbone)).
+The state can also live in a database
+([`franzoxide-sql-state`](crates/franzoxide-sql-state)) or in NATS behind
+another backbone. The internal logs keep the Kafka Connect record formats
+in every store; the SQL and NATS stores coordinate the group of workers
+with the same state machine (`franzoxide_backbone::coordination`).
 
 Exactly-once sources write their offsets in the producer transactions, so
-they need the state on the backbone.
+they need a backbone with transactions (Kafka) and the state on it.
 
 A worker runs every connector behind the same plugin protocol:
 
@@ -627,8 +633,10 @@ docker build -t franzoxide .
 docker build --target jvm -t franzoxide-jvm .
 ```
 
-Requires a stable Rust toolchain (edition 2024) and `cmake` (librdkafka is
-built from source). The Java bridge of `franzoxide-jvm` needs a JDK 17+ and
+Requires a stable Rust toolchain (edition 2024), `cmake` (librdkafka is
+built from source) and `protoc` (the protocol of the Pulsar client:
+`apt-get install protobuf-compiler`, `brew install protobuf`, or
+`PROTOC=<path>`). The Java bridge of `franzoxide-jvm` needs a JDK 17+ and
 Maven. Behind a TLS intercepting proxy, pass its CA to the image
 build with `--secret id=ca,src=/path/to/ca.crt`.
 
@@ -651,10 +659,12 @@ their JAR (Kafka → file → Kafka). `scripts/e2e.sh` builds the Java bridge,
 starts the stack with all the overlays (the workers then run the
 `franzoxide-jvm` image); `KEEP=1` leaves it running.
 
-`cargo test` runs the connectors against live services when they are given:
-`NATS_URL`, `GCS_EMULATOR_URL`, `AZURITE_URL`, `POSTGRES_URL`, `MYSQL_URL`,
-`CLICKHOUSE_URL` (see the crates' READMEs), and the JAR connectors once the
-bridge is built with Maven.
+`cargo test` runs the connectors, backbones and state stores against live
+services when they are given: `NATS_URL`, `PULSAR_URL` and
+`PULSAR_ADMIN_URL`, `GCS_EMULATOR_URL`, `AZURITE_URL`, `POSTGRES_URL`,
+`MYSQL_URL`, `CLICKHOUSE_URL`, `FRANZOXIDE_TEST_POSTGRES_URL`,
+`FRANZOXIDE_TEST_MYSQL_URL` (see the crates' READMEs), and the JAR
+connectors once the bridge is built with Maven.
 
 ## Layout
 
