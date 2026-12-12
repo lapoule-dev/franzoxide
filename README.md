@@ -17,7 +17,7 @@ connectors, converters, transforms and REST API.
 | In memory | `memory` | available: one process, nothing kept (tests, development) |
 | NATS JetStream | `nats` | available: topics as streams, partitions as subjects; worker state in key-value buckets, sources at least once |
 | Redis Streams | `redis` | planned |
-| Apache Pulsar | `pulsar` | planned |
+| Apache Pulsar | `pulsar` | available: topics as partitioned topics, consumer groups as exclusive subscriptions; state in a state store, sources at least once |
 | RabbitMQ Streams | `rabbitmq` | planned |
 
 The state of the workers (connector configs, source offsets, statuses, the
@@ -101,7 +101,8 @@ flowchart LR
     state -.->|"franzoxide.state"| sql[("PostgreSQL, MySQL, SQLite<br/>(franzoxide-sql-state)")]
     traits <--> topics
     traits <-.->|"franzoxide.backbone=nats"| natsbb[("NATS JetStream<br/>(franzoxide-nats-backbone)")]
-    traits -.->|"planned"| others["Redis Streams, Pulsar,<br/>RabbitMQ Streams"]
+    traits <-.->|"franzoxide.backbone=pulsar"| pulsarbb[("Apache Pulsar<br/>(franzoxide-pulsar-backbone)")]
+    traits -.->|"planned"| others["Redis Streams,<br/>RabbitMQ Streams"]
     traits -.-> memory["in memory"]
     conv <-.-> sr["Schema Registry"]
 
@@ -189,6 +190,8 @@ BigQuery emulator and two franzoxide workers forming one Connect cluster.
 Optional overlays add other services:
 
 - `docker-compose.nats.yml`: NATS JetStream;
+- `docker-compose.nats-backbone.yml`, `docker-compose.pulsar-backbone.yml`:
+  the workers on NATS or Pulsar instead of Kafka;
 - `docker-compose.cloud.yml`: GCS and Azure emulators;
 - `docker-compose.databases.yml`: PostgreSQL, MySQL and ClickHouse;
 - `docker-compose.jvm.yml`: runs the workers on the image with connector
@@ -209,6 +212,7 @@ curl -s localhost:8083/connector-plugins | jq
 | Iceberg REST catalog | `http://localhost:8181` | `http://iceberg-rest:8181`, warehouse `s3://franzoxide/warehouse` |
 | BigQuery emulator (project `franzoxide`, dataset `e2e`) | `http://localhost:9050` | `http://bigquery:9050/bigquery/v2` |
 | NATS (JetStream, monitoring on `:8222`), with `docker-compose.nats.yml` | `nats://localhost:4222` | `nats://nats:4222` |
+| Pulsar (admin API on `:8080`), with `docker-compose.pulsar-backbone.yml` | `pulsar://localhost:6650` | `pulsar://pulsar:6650` |
 | GCS emulator (bucket `franzoxide`), with `docker-compose.cloud.yml` | `http://localhost:4443` | `http://gcs:4443` |
 | Azurite (container `franzoxide`), with `docker-compose.cloud.yml` | `http://localhost:10000/devstoreaccount1` | `http://azurite:10000/devstoreaccount1` |
 | PostgreSQL 17 (user, password, database `franzoxide`), with `docker-compose.databases.yml` | `localhost:5432` | `postgres:5432` |
@@ -322,6 +326,22 @@ curl -s localhost:9050/bigquery/v2/projects/franzoxide/datasets/e2e/tables/order
 Against Google Cloud, drop `keySource` and `franzoxide.bigquery.url`, and
 set `keyfile` to a service account key (or `"keySource":
 "APPLICATION_DEFAULT"`). See the [BigQuery sink](crates/franzoxide-bigquery-sink).
+
+### Apache Pulsar
+
+With [`docker-compose.pulsar-backbone.yml`](docker-compose.pulsar-backbone.yml),
+the workers run on Pulsar; their state goes to PostgreSQL (or NATS), since
+Pulsar keeps none here:
+
+```bash
+export COMPOSE_FILE=docker-compose.yml:docker-compose.state.yml:docker-compose.pulsar-backbone.yml
+docker compose up -d --build --wait
+```
+
+A topic `orders` is the partitioned topic `persistent://public/default/orders`;
+the sink connector `s3` reads it through exclusive subscriptions
+`connect-s3`, whose backlog is its lag. See
+[`franzoxide-pulsar-backbone`](crates/franzoxide-pulsar-backbone).
 
 ### NATS JetStream
 
@@ -644,6 +664,7 @@ bridge is built with Maven.
 | [`franzoxide-backbone`](crates/franzoxide-backbone) | Backbone traits (internal logs, group of workers, consumers, producers) and the in-memory backbone |
 | [`franzoxide-kafka`](crates/franzoxide-kafka) | The Kafka backbone and state store (rdkafka, Kafka group protocol) |
 | [`franzoxide-sql-state`](crates/franzoxide-sql-state) | State store in PostgreSQL, MySQL or SQLite (sqlx) |
+| [`franzoxide-pulsar-backbone`](crates/franzoxide-pulsar-backbone) | The Apache Pulsar backbone (partitioned topics, consumer groups as exclusive subscriptions) |
 | [`franzoxide-nats-backbone`](crates/franzoxide-nats-backbone) | The NATS JetStream backbone and state store (topics as streams, consumer groups and worker state in key-value buckets) |
 | [`franzoxide-connect-data`](crates/franzoxide-connect-data) | Connect data model (Schema, Struct, records) |
 | [`franzoxide-config`](crates/franzoxide-config) | Properties, worker and connector configurations, config providers |

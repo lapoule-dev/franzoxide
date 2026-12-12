@@ -12,6 +12,7 @@ use franzoxide_config::{ConnectorDefinition, ExactlyOnceSourceSupport, WorkerCon
 use franzoxide_kafka::KafkaBackbone;
 use franzoxide_nats_backbone::NatsBackbone;
 use franzoxide_plugin_sdk::host::{GrpcPlugin, Plugin, PluginAddress};
+use franzoxide_pulsar_backbone::PulsarBackbone;
 use franzoxide_runtime::admin::AdminService;
 use franzoxide_runtime::group::protocol::{EAGER_PROTOCOL, PROTOCOL_TYPE};
 use franzoxide_runtime::group::{GroupClient, MemoryCoordinator};
@@ -209,8 +210,16 @@ async fn systems(worker: &WorkerConfig) -> Result<(Arc<dyn Backbone>, Arc<dyn St
             );
             (n.clone(), Some(n))
         }
+        "pulsar" => (
+            Arc::new(
+                PulsarBackbone::from_config(&worker.backbone.common)
+                    .await
+                    .context("cannot connect the Pulsar backbone")?,
+            ),
+            None,
+        ),
         other => anyhow::bail!(
-            "unknown franzoxide.backbone {other}: kafka, nats or memory (redis, pulsar and rabbitmq are planned)"
+            "unknown franzoxide.backbone {other}: kafka, nats, pulsar or memory (redis and rabbitmq are planned)"
         ),
     };
     if worker.exactly_once_source == ExactlyOnceSourceSupport::Enabled

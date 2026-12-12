@@ -20,7 +20,7 @@ RUN --mount=type=secret,id=ca,mode=0444 \
 FROM rust:1-bookworm AS build
 COPY docker/with-ca.sh /usr/local/bin/with-ca
 RUN --mount=type=secret,id=ca,mode=0444 \
-    with-ca sh -c 'apt-get update && apt-get install -y --no-install-recommends cmake && rm -rf /var/lib/apt/lists/*'
+    with-ca sh -c 'apt-get update && apt-get install -y --no-install-recommends cmake protobuf-compiler && rm -rf /var/lib/apt/lists/*'
 WORKDIR /src
 COPY . .
 # Use the image's toolchain rather than downloading the pinned components.

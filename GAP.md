@@ -2,8 +2,8 @@
 
 What Franzoxide does not do (yet) compared with Apache Kafka Connect 3.9
 on its Kafka backbone, and the roadmap. Kafka Connect is the reference for
-Kafka only: other backbones (NATS JetStream, Redis Streams, Pulsar,
-RabbitMQ Streams) are planned behind the same traits.
+Kafka only: other backbones (NATS JetStream and Pulsar today, Redis Streams
+and RabbitMQ Streams planned) run behind the same traits.
 
 ## Runtime
 
@@ -17,7 +17,7 @@ RabbitMQ Streams) are planned behind the same traits.
 | Error handling | `errors.tolerance`, DLQ, `errors.log.*` | Same keys: tolerance, retries, logging, DLQ with context headers |
 | Topic creation by source connectors (KIP-158) | Yes | No |
 | Client settings | `producer.*`, `consumer.*`, `*.override.*` | Same keys, translated to librdkafka (JKS stores are not supported, use PEM) |
-| Message system | Kafka | Backbones: Kafka (`franzoxide.backbone=kafka`), NATS JetStream (`nats`, at least once, worker state in key-value buckets) and in memory (`memory`); Redis, Pulsar and RabbitMQ planned |
+| Message system | Kafka | Backbones: Kafka (`franzoxide.backbone=kafka`), NATS JetStream (`nats`, at least once, worker state in key-value buckets), Apache Pulsar (`pulsar`, at least once) and in memory (`memory`); Redis and RabbitMQ planned |
 | State (configs, offsets, statuses, group) | Kafka topics | On the backbone, or in a state store of its own (`franzoxide.state`): PostgreSQL, MySQL / MariaDB, SQLite |
 | Connector plugins | JARs from `plugin.path` | Built-in native connectors, gRPC plugins, and JARs run by `franzoxide-jvm` |
 | Security | TLS, SASL, REST auth extensions | TLS and SASL PLAIN/SCRAM (`sasl.jaas.config` is translated); no GSSAPI, no REST authentication or HTTPS listener |
@@ -120,4 +120,5 @@ native connectors.
 | 0.9.0 | State stores apart from the backbone: `StateStore` and `Backbone` traits, SQL state store (PostgreSQL, MySQL, SQLite) |
 | 0.10.0 | NATS JetStream backbone (records), its state in a SQL store |
 | 0.11.0 | NATS key-value state store: workers on NATS alone |
-| later | RocksDB state store; exactly once on NATS (atomic batch publish); Redis Streams, Pulsar and RabbitMQ Streams backbones; converters and transforms from JARs, cooperative rebalancing |
+| 0.12.0 | Apache Pulsar backbone |
+| later | RocksDB state store; exactly once on NATS (atomic batch publish); exactly once on Pulsar (transactions, missing from the Rust client); Redis Streams and RabbitMQ Streams backbones; converters and transforms from JARs, cooperative rebalancing |

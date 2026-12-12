@@ -4,7 +4,7 @@ members = ["crates/*"]
 default-members = ["crates/*"]
 
 [workspace.package]
-version = "0.11.0"
+version = "0.12.0"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT"
@@ -17,6 +17,7 @@ franzoxide-backbone = { path = "crates/franzoxide-backbone" }
 franzoxide-kafka = { path = "crates/franzoxide-kafka" }
 franzoxide-sql-state = { path = "crates/franzoxide-sql-state" }
 franzoxide-nats-backbone = { path = "crates/franzoxide-nats-backbone" }
+franzoxide-pulsar-backbone = { path = "crates/franzoxide-pulsar-backbone" }
 franzoxide-connect-data = { path = "crates/franzoxide-connect-data" }
 franzoxide-config = { path = "crates/franzoxide-config" }
 franzoxide-converters = { path = "crates/franzoxide-converters" }

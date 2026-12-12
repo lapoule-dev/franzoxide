@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.12.0
+
+### Backbones
+- `franzoxide-pulsar-backbone`: Apache Pulsar as a backbone (`franzoxide.backbone=pulsar`, settings `url`, `admin.url`, `token`, `tenant`, `namespace`, `topic.prefix`...). A topic is a partitioned topic created on first write through the admin API (`topic.partitions`), an existing non-partitioned topic reads as one partition; the offset packs the message id (`ledger << 32 | entry << 12 | batch index`); keys go to the partition of their murmur2 hash and travel as partition keys.
+- Consumer groups on Pulsar: one exclusive subscription per partition, named after the group, holds the committed offset (cumulative acknowledgement) and lets one member read a partition at a time; the members are the consumers of a shared subscription on `__franzoxide-members`, listed through the admin API. Seeks reset the subscription cursor. Delivery is at least once.
+- Pulsar keeps no worker state (`franzoxide.state`: NATS, PostgreSQL, MySQL, SQLite) and has no transactions (no exactly-once sources).
+- Building needs `protoc` (Pulsar client protocol): installed in the Docker image and in CI.
+
+### Docker
+- `docker-compose.pulsar-backbone.yml` runs the workers on Pulsar, with a state store overlay.
+
 ## 0.11.0
 
 ### State stores

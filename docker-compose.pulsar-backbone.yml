@@ -1,0 +1,35 @@
+# The workers on the Pulsar backbone: records travel through Apache Pulsar
+# instead of Kafka. Pulsar keeps no worker state, so this overlay goes with
+# a state store: docker-compose.state.yml (PostgreSQL), or NATS
+# (docker-compose.nats.yml, with CONNECT_FRANZOXIDE_STATE=nats):
+#
+#   export COMPOSE_FILE=docker-compose.yml:docker-compose.state.yml:docker-compose.pulsar-backbone.yml
+#   docker compose up -d --build --wait
+#
+# A topic is a partitioned topic of public/default, a consumer group a set
+# of exclusive subscriptions named after it. Pulsar: pulsar://localhost:6650,
+# admin API on http://localhost:8080.
+
+x-pulsar-worker: &pulsar-worker
+  depends_on:
+    pulsar:
+      condition: service_healthy
+  environment:
+    CONNECT_FRANZOXIDE_BACKBONE: pulsar
+    CONNECT_FRANZOXIDE_BACKBONE_URL: pulsar://pulsar:6650
+    CONNECT_FRANZOXIDE_BACKBONE_ADMIN_URL: http://pulsar:8080
+
+services:
+  pulsar:
+    image: apachepulsar/pulsar:4.0.4
+    hostname: pulsar
+    command: bin/pulsar standalone --no-functions-worker --no-stream-storage
+    ports: ["6650:6650", "8080:8080"]
+    healthcheck:
+      test: ["CMD", "bin/pulsar-admin", "brokers", "healthcheck"]
+      interval: 10s
+      start_period: 20s
+      retries: 30
+
+  franzoxide-1: *pulsar-worker
+  franzoxide-2: *pulsar-worker
